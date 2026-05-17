@@ -545,7 +545,7 @@
     </section>
 
     <footer class="footer">
-      <a href="/radio.mp3" target="_blank" rel="noopener">Open stream ↗</a>
+      <a href="icecast.the-main.quest/radio.mp3" target="_blank" rel="noopener">Open stream ↗</a>
       <span>192 kbps · MP3</span>
     </footer>
   </main>
@@ -562,8 +562,8 @@
     // ==========================================================
     // Same-origin paths — the Caddy reverse proxy routes /api/* to the
     // FastAPI container and /radio.mp3 to Icecast. No CORS, no mixed content.
-    const API    = '/api';
-    const STREAM = '/radio.mp3';
+    const API    = 'https://radio-api.the-main.quest/api';
+    const STREAM = 'https://icecast.the-main.quest/radio.mp3';
 
     const POLL_NOW_MS       = 5000;
     const POLL_LISTENERS_MS = 10000;

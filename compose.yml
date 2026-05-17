@@ -81,8 +81,11 @@ services:
       - web
 
   front:
-    build: ./web
+    image: httpd:2.4
     container_name: radio-front
+    volumes:
+      - ./front/htdocs:/usr/local/apache2/htdocs:ro
+      - ./front/my-httpd.conf:/usr/local/apache2/conf/httpd.conf:ro
     restart: unless-stopped
     networks:
       - web
