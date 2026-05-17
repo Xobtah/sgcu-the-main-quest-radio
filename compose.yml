@@ -1,0 +1,92 @@
+services:
+  # radio:
+  #   build: .
+  #   container_name: radio
+  #   restart: unless-stopped
+  #   networks:
+  #     - web
+  
+  icecast:
+    image: moul/icecast
+    container_name: radio-icecast
+    restart: unless-stopped
+    # ports:
+    #   - "6969:8000"
+    environment:
+      ICECAST_SOURCE_PASSWORD: ${ICECAST_SOURCE_PASSWORD:-sourcepass}
+      ICECAST_ADMIN_PASSWORD: ${ICECAST_ADMIN_PASSWORD:-adminpass}
+      ICECAST_PASSWORD: ${ICECAST_PASSWORD:-hackme}
+      ICECAST_RELAY_PASSWORD: ${ICECAST_RELAY_PASSWORD:-relaypass}
+    networks:
+      - web
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8000/status-json.xsl >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  liquidsoap:
+    image: savonet/liquidsoap:v2.2.5
+    container_name: radio-liquidsoap
+    # Run as root so the recorder can create archive directories on the bind-mounted
+    # ./state without colliding with the host user's ownership. LS auto-detects the
+    # docker environment and permits root execution. Containerized, no exposed network
+    # surface beyond the harbor port — the practical risk is nil.
+    user: root
+    depends_on:
+      icecast:
+        condition: service_started
+    restart: unless-stopped
+    ports:
+      # Live-DJ harbor input. Mixxx/BUTT can target this.
+      - "8005:8005"
+      # Telnet stays internal (only the API container reaches it via the docker network).
+    # NOTE: the icecast source password is hardcoded as `source_pw` near the bottom
+    # of radio.liq. If you change ICECAST_SOURCE_PASSWORD in .env, change it there too.
+    volumes:
+      - ./music:/radio/music:ro
+      - ./jingles:/radio/jingles:ro
+      - ./ids:/radio/ids:ro
+      - ./requests:/radio/requests
+      - ./state:/radio/state
+      - ./radio.liq:/radio/radio.liq:ro
+    command: liquidsoap /radio/radio.liq
+    networks:
+      - web
+
+  api:
+    build: ./api
+    container_name: radio-api
+    depends_on:
+      - liquidsoap
+      - icecast
+    restart: unless-stopped
+    # ports:
+    #   - "7000:7000"
+    environment:
+      LS_HOST: liquidsoap
+      LS_PORT: "1234"
+      ICECAST_URL: http://icecast:8000
+      ICECAST_ADMIN_USER: admin
+      ICECAST_ADMIN_PASS: ${ICECAST_ADMIN_PASSWORD:-adminpass}
+      REQUESTS_DIR: /radio/requests
+      STATE_DIR: /radio/state
+      PUBLIC_ICECAST_URL: ${PUBLIC_ICECAST_URL:-http://localhost:6969}
+    volumes:
+      # The API needs to write downloaded files where Liquidsoap can read them.
+      - ./requests:/radio/requests
+      # Read-only access to state for now-playing/history.
+      - ./state:/radio/state:ro
+    networks:
+      - web
+
+  front:
+    build: ./web
+    container_name: radio-front
+    restart: unless-stopped
+    networks:
+      - web
+
+# networks:
+#   web:
+#     external: true
